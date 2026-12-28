@@ -7,7 +7,15 @@ pub extern "system" fn Java_com_rustydroid_app_MainActivity_nativeStatus(
     mut env: JNIEnv,
     _this: JObject,
 ) -> jstring {
-    env.new_string("RustDroid native runtime initialized")
+    let status = format!(
+        "RustDroid native runtime initialized\n\
+         Architecture: {}\n\
+         Operating system: Android\n\
+         Runtime: Rust JNI",
+        std::env::consts::ARCH
+    );
+
+    env.new_string(status)
         .expect("Failed to create Java string")
         .into_raw()
 }
