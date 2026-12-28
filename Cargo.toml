@@ -1,3 +1,6 @@
 [workspace]
-members = ["crates/firmware"]
+members = [
+    "crates/firmware",
+    "crates/android-jni",
+]
 resolver = "2"
