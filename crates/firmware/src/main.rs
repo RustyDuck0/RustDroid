@@ -71,8 +71,7 @@ fn download_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     if p.done.abs_diff(last) > 50_000_000 {
                         last = p.done;
 
-                        let eta =
-                            p.total.saturating_sub(p.done) as f64 / p.bytes_per_sec.max(1.0);
+                        let eta = p.total.saturating_sub(p.done) as f64 / p.bytes_per_sec.max(1.0);
 
                         eprintln!(
                             "{}/{} bytes, {:.1} MB/s, {eta:.0}s left",
