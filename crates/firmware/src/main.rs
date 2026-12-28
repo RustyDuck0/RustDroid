@@ -1,4 +1,3 @@
-
 use rustdroid_firmware::{catalog, download::Downloader, ipsw};
 use std::{fs, path::Path, sync::atomic::AtomicBool};
 
@@ -59,8 +58,7 @@ fn download_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(dir) = args.get(1) {
             fs::create_dir_all(dir)?;
 
-            let dest = Path::new(dir)
-                .join(format!("{}_{}.ipsw", fw.device, fw.build));
+            let dest = Path::new(dir).join(format!("{}_{}.ipsw", fw.device, fw.build));
 
             let mut last = 0u64;
 
@@ -73,8 +71,8 @@ fn download_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     if p.done.abs_diff(last) > 50_000_000 {
                         last = p.done;
 
-                        let eta = p.total.saturating_sub(p.done) as f64
-                            / p.bytes_per_sec.max(1.0);
+                        let eta =
+                            p.total.saturating_sub(p.done) as f64 / p.bytes_per_sec.max(1.0);
 
                         eprintln!(
                             "{}/{} bytes, {:.1} MB/s, {eta:.0}s left",
