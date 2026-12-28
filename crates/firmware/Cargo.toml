@@ -1,3 +1,4 @@
+
 [package]
 name = "rustdroid-firmware"
 version = "0.1.0"
@@ -9,3 +10,4 @@ plist = "1"
 sha1 = "0.10"
 thiserror = "2"
 fs4 = "0.13"
+zip = { version = "2", default-features = false, features = ["deflate"] }
