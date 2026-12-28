@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod catalog;
 pub mod download;
+pub mod ipsw;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
