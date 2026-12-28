@@ -16,26 +16,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn inspect_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let path = args.first().ok_or(
-        "usage: rustdroid-firmware inspect <file.ipsw>"
-    )?;
+    let path = args
+        .first()
+        .ok_or("usage: rustdroid-firmware inspect <file.ipsw>")?;
 
     let info = ipsw::inspect_ipsw(path)?;
 
     println!("IPSW information");
     println!("----------------");
-    println!("iOS version : {}", info.product_version);
-    println!("Build       : {}", info.build_version);
-    println!("Device class: {}", info.device_identifiers.join(", "));
-    println!("Components  : {}", info.component_count);
+    println!("iOS version    : {}", info.product_version);
+    println!("Build          : {}", info.build_version);
+    println!("Product types  : {}", info.product_types.join(", "));
+    println!("Device classes : {}", info.device_classes.join(", "));
+    println!("Chip IDs       : {}", info.chip_ids.join(", "));
+    println!("Board IDs      : {}", info.board_ids.join(", "));
+    println!("Identities     : {}", info.identity_count);
+    println!("Components     : {}", info.component_count);
 
     Ok(())
 }
 
 fn download_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let device = args.first().ok_or(
-        "usage: rustdroid-firmware download <device> [download-dir]"
-    )?;
+    let device = args
+        .first()
+        .ok_or("usage: rustdroid-firmware download <device> [download-dir]")?;
 
     let found = catalog::fetch(device)?;
 
@@ -96,7 +100,7 @@ fn print_usage() {
     println!("  download <device> [download-dir]");
     println!("  inspect <file.ipsw>");
     println!();
-    println!("Example:");
+    println!("Examples:");
     println!("  rustdroid-firmware download iPhone14,7 ./firmware");
     println!("  rustdroid-firmware inspect ./firmware/example.ipsw");
 }
