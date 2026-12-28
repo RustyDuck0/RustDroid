@@ -85,11 +85,7 @@ mod tests {
     use crate::MemoryPermission;
 
     fn create_runtime() -> Runtime {
-        let memory = GuestMemory::new(
-            0x1000,
-            4096,
-            MemoryPermission::ReadWrite,
-        ).unwrap();
+        let memory = GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
 
         Runtime::new(memory)
     }
@@ -120,9 +116,6 @@ mod tests {
     fn invalid_transition_is_rejected() {
         let mut runtime = create_runtime();
 
-        assert_eq!(
-            runtime.start(),
-            Err(RuntimeError::InvalidTransition)
-        );
+        assert_eq!(runtime.start(), Err(RuntimeError::InvalidTransition));
     }
 }
