@@ -1,11 +1,4 @@
-use crate::{
-    CpuState,
-    ExecutionEngine,
-    ExecutionError,
-    ExecutionReport,
-    GuestMemory,
-    StepOutcome,
-};
+use crate::{CpuState, ExecutionEngine, ExecutionError, ExecutionReport, GuestMemory, StepOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeState {
@@ -155,10 +148,7 @@ mod tests {
     fn runtime_can_execute_guest_instructions() {
         let mut runtime = create_runtime();
 
-        let instructions = [
-            0xD280_0540u32,
-            0x9100_2001u32,
-        ];
+        let instructions = [0xD280_0540u32, 0x9100_2001u32];
 
         let bytes: Vec<u8> = instructions
             .iter()
