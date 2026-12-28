@@ -41,9 +41,7 @@ impl ExecutionEngine {
             .map_err(ExecutionError::Memory)?;
 
         let instruction = u32::from_le_bytes(bytes);
-        let next_pc = pc
-            .checked_add(4)
-            .ok_or(ExecutionError::AddressOverflow)?;
+        let next_pc = pc.checked_add(4).ok_or(ExecutionError::AddressOverflow)?;
 
         // NOP
         if instruction == 0xD503_201F {
@@ -51,7 +49,7 @@ impl ExecutionEngine {
             return Ok(StepOutcome::Executed);
         }
 
-        // MOVZ Xd/Wd, #imm16
+        // MOVZ
         if instruction & 0x7F80_0000 == 0x5280_0000 {
             let is_64_bit = instruction & 0x8000_0000 != 0;
             let destination = (instruction & 0x1F) as usize;
@@ -77,7 +75,7 @@ impl ExecutionEngine {
             return Ok(StepOutcome::Executed);
         }
 
-        // MOVK Xd/Wd, #imm16
+        // MOVK
         if instruction & 0x7F80_0000 == 0x7280_0000 {
             let is_64_bit = instruction & 0x8000_0000 != 0;
             let destination = (instruction & 0x1F) as usize;
@@ -90,8 +88,8 @@ impl ExecutionEngine {
 
             if destination < 31 {
                 let mask = !(0xFFFFu64 << shift);
-                let mut value = (cpu.x[destination] & mask)
-                    | (immediate << shift);
+                let mut value =
+                    (cpu.x[destination] & mask) | (immediate << shift);
 
                 if !is_64_bit {
                     value &= 0xFFFF_FFFF;
@@ -104,7 +102,7 @@ impl ExecutionEngine {
             return Ok(StepOutcome::Executed);
         }
 
-        // ADD/SUB immediate, without flag updates
+        // ADD/SUB immediate
         if instruction & 0x1F00_0000 == 0x1100_0000 {
             let is_64_bit = instruction & 0x8000_0000 != 0;
             let subtract = instruction & 0x4000_0000 != 0;
