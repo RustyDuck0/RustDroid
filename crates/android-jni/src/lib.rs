@@ -46,9 +46,13 @@ pub extern "system" fn Java_com_rustydroid_app_MainActivity_inspectIpsw(
     path: JString,
 ) -> jstring {
     let result = (|| {
-        let path: String = env.get_string(&path).map_err(|e| e.to_string())?.into();
+        let path: String = env
+            .get_string(&path)
+            .map_err(|e| e.to_string())?
+            .into();
 
-let info = rustdroid_firmware::ipsw::inspect_ipsw(&path).map_err(|e| e.to_string())?;
+        let info =
+            rustdroid_firmware::ipsw::inspect_ipsw(&path).map_err(|e| e.to_string())?;
 
         Ok::<String, String>(format!(
             "iOS VERSION\n{}\n\n\
