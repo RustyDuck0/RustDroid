@@ -43,19 +43,14 @@ impl GuestMemory {
         })
     }
 
-    fn range(&self, address: u64, length: usize)
-        -> Result<std::ops::Range<usize>, MemoryError>
-    {
+    fn range(&self, address: u64, length: usize) -> Result<std::ops::Range<usize>, MemoryError> {
         let offset = address
             .checked_sub(self.base)
             .ok_or(MemoryError::OutOfBounds)?;
 
-        let start = usize::try_from(offset)
-            .map_err(|_| MemoryError::OutOfBounds)?;
+        let start = usize::try_from(offset).map_err(|_| MemoryError::OutOfBounds)?;
 
-        let end = start
-            .checked_add(length)
-            .ok_or(MemoryError::OutOfBounds)?;
+        let end = start.checked_add(length).ok_or(MemoryError::OutOfBounds)?;
 
         if end > self.data.len() {
             return Err(MemoryError::OutOfBounds);
@@ -64,21 +59,13 @@ impl GuestMemory {
         Ok(start..end)
     }
 
-    pub fn read(
-        &self,
-        address: u64,
-        output: &mut [u8],
-    ) -> Result<(), MemoryError> {
+    pub fn read(&self, address: u64, output: &mut [u8]) -> Result<(), MemoryError> {
         let range = self.range(address, output.len())?;
         output.copy_from_slice(&self.data[range]);
         Ok(())
     }
 
-    pub fn write(
-        &mut self,
-        address: u64,
-        input: &[u8],
-    ) -> Result<(), MemoryError> {
+    pub fn write(&mut self, address: u64, input: &[u8]) -> Result<(), MemoryError> {
         if self.permission == MemoryPermission::ReadOnly {
             return Err(MemoryError::WriteProtected);
         }
@@ -103,11 +90,7 @@ mod tests {
 
     #[test]
     fn memory_can_write_and_read() {
-        let mut memory = GuestMemory::new(
-            0x1000,
-            1024,
-            MemoryPermission::ReadWrite,
-        ).unwrap();
+        let mut memory = GuestMemory::new(0x1000, 1024, MemoryPermission::ReadWrite).unwrap();
 
         memory.write(0x1000, &[1, 2, 3]).unwrap();
 
@@ -119,29 +102,15 @@ mod tests {
 
     #[test]
     fn memory_rejects_out_of_bounds_access() {
-        let mut memory = GuestMemory::new(
-            0x1000,
-            16,
-            MemoryPermission::ReadWrite,
-        ).unwrap();
+        let mut memory = GuestMemory::new(0x1000, 16, MemoryPermission::ReadWrite).unwrap();
 
-        assert_eq!(
-            memory.write(0x2000, &[1]),
-            Err(MemoryError::OutOfBounds)
-        );
+        assert_eq!(memory.write(0x2000, &[1]), Err(MemoryError::OutOfBounds));
     }
 
     #[test]
     fn readonly_memory_rejects_writes() {
-        let mut memory = GuestMemory::new(
-            0x1000,
-            16,
-            MemoryPermission::ReadOnly,
-        ).unwrap();
+        let mut memory = GuestMemory::new(0x1000, 16, MemoryPermission::ReadOnly).unwrap();
 
-        assert_eq!(
-            memory.write(0x1000, &[1]),
-            Err(MemoryError::WriteProtected)
-        );
+        assert_eq!(memory.write(0x1000, &[1]), Err(MemoryError::WriteProtected));
     }
 }
