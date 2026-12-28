@@ -88,8 +88,7 @@ impl ExecutionEngine {
 
             if destination < 31 {
                 let mask = !(0xFFFFu64 << shift);
-                let mut value =
-                    (cpu.x[destination] & mask) | (immediate << shift);
+                let mut value = (cpu.x[destination] & mask) | (immediate << shift);
 
                 if !is_64_bit {
                     value &= 0xFFFF_FFFF;
@@ -114,19 +113,11 @@ impl ExecutionEngine {
 
             let destination = (instruction & 0x1F) as usize;
             let source = ((instruction >> 5) & 0x1F) as usize;
-            let shift = if instruction & (1 << 22) != 0 {
-                12
-            } else {
-                0
-            };
+            let shift = if instruction & (1 << 22) != 0 { 12 } else { 0 };
 
             let immediate = (((instruction >> 10) & 0xFFF) as u64) << shift;
 
-            let source_value = if source == 31 {
-                cpu.sp
-            } else {
-                cpu.x[source]
-            };
+            let source_value = if source == 31 { cpu.sp } else { cpu.x[source] };
 
             let mut result = if subtract {
                 source_value.wrapping_sub(immediate)
@@ -171,11 +162,7 @@ impl ExecutionEngine {
         if instruction & 0xFFFF_FC1F == 0xD65F_0000 {
             let source = ((instruction >> 5) & 0x1F) as usize;
 
-            cpu.pc = if source == 31 {
-                0
-            } else {
-                cpu.x[source]
-            };
+            cpu.pc = if source == 31 { 0 } else { cpu.x[source] };
 
             return Ok(StepOutcome::Returned);
         }
@@ -219,8 +206,7 @@ mod tests {
 
     fn setup(code: &[u32]) -> (CpuState, GuestMemory) {
         let mut cpu = CpuState::new();
-        let mut memory =
-            GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
+        let mut memory = GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
 
         let bytes: Vec<u8> = code
             .iter()
@@ -237,9 +223,7 @@ mod tests {
     fn executes_nop() {
         let (mut cpu, mut memory) = setup(&[0xD503_201F]);
 
-        let result = ExecutionEngine::new()
-            .step(&mut cpu, &mut memory)
-            .unwrap();
+        let result = ExecutionEngine::new().step(&mut cpu, &mut memory).unwrap();
 
         assert_eq!(result, StepOutcome::Executed);
         assert_eq!(cpu.pc, 0x1004);
@@ -247,8 +231,7 @@ mod tests {
 
     #[test]
     fn executes_movz_and_add() {
-        let (mut cpu, mut memory) =
-            setup(&[0xD280_0540, 0x9100_2001]);
+        let (mut cpu, mut memory) = setup(&[0xD280_0540, 0x9100_2001]);
 
         let engine = ExecutionEngine::new();
 
@@ -262,8 +245,7 @@ mod tests {
 
     #[test]
     fn stops_at_instruction_limit() {
-        let (mut cpu, mut memory) =
-            setup(&[0xD503_201F, 0xD503_201F]);
+        let (mut cpu, mut memory) = setup(&[0xD503_201F, 0xD503_201F]);
 
         let report = ExecutionEngine::new()
             .run(&mut cpu, &mut memory, 2)
