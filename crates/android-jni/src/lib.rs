@@ -7,12 +7,16 @@ pub extern "system" fn Java_com_rustydroid_app_MainActivity_nativeStatus(
     mut env: JNIEnv,
     _this: JObject,
 ) -> jstring {
+    let architecture = std::env::consts::ARCH;
+
     let status = format!(
         "RustDroid native runtime initialized\n\
          Architecture: {}\n\
          Operating system: Android\n\
-         Runtime: Rust JNI",
-        std::env::consts::ARCH
+         Runtime: Rust JNI\n\
+         CPU backend: ARM64\n\
+         Compatibility layer: Development",
+        architecture
     );
 
     env.new_string(status)
