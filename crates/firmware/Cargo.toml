@@ -1,0 +1,11 @@
+[package]
+name = "rustdroid-firmware"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+plist = "1"
+sha1 = "0.10"
+thiserror = "2"
+fs4 = "0.13"
