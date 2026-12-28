@@ -136,8 +136,10 @@ impl ExecutionEngine {
             (!(left ^ right) & (left ^ result) & sign_bit) != 0
         };
 
-        cpu.nzcv =
-            ((negative as u8) << 3) | ((zero as u8) << 2) | ((carry as u8) << 1) | (overflow as u8);
+        cpu.nzcv = ((negative as u8) << 3)
+            | ((zero as u8) << 2)
+            | ((carry as u8) << 1)
+            | (overflow as u8);
     }
 
     pub fn step(
@@ -217,6 +219,7 @@ impl ExecutionEngine {
 
             let destination = (instruction & 0x1F) as usize;
             let source = ((instruction >> 5) & 0x1F) as usize;
+
             let shift = if instruction & (1 << 22) != 0 {
                 12
             } else {
@@ -292,7 +295,6 @@ impl ExecutionEngine {
                     .map_err(ExecutionError::Memory)?;
 
                 let value = u64::from_le_bytes(data);
-
                 Self::write_x(cpu, destination, value);
             }
 
@@ -339,6 +341,268 @@ impl ExecutionEngine {
                 cpu.pc = Self::branch_target(pc, offset)?;
             } else {
                 cpu.pc = next_pc;
+            }
+
+            return Ok(StepOutcome::Executed);
+        }
+
+        // B / BL
+        if instruction & 0x7C00_0000 == 0x1400_0000 {
+            let immediate = instruction & 0x03FF_FFFF;
+            let offset = Self::sign_extend(immediate, 26) << 2;
+
+            if instruction & 0x8000_0000 != 0 {
+                cpu.x[30] = next_pc;
+            }
+
+            cpu.pc = Self::branch_target(pc, offset)?;
+            return Ok(StepOutcome::Executed);
+        }
+
+        // RET Xn
+        if instruction & 0xFFFF_FC1F == 0xD65F_0000 {
+            let source = ((instruction >> 5) & 0x1F) as usize;
+
+            if source == 31 {
+                return Err(ExecutionError::UnsupportedInstruction(instruction));
+            }
+
+            cpu.pc = cpu.x[source];
+            return Ok(StepOutcome::Returned);
+        }
+
+        Err(ExecutionError::UnsupportedInstruction(instruction))
+    }
+
+    pub fn run(
+        &self,
+        cpu: &mut CpuState,
+        memory: &mut GuestMemory,
+        max_instructions: usize,
+    ) -> Result<ExecutionReport, ExecutionError> {
+        let mut executed = 0;
+
+        while executed < max_instructions {
+            let outcome = self.step(cpu, memory)?;
+            executed += 1;
+
+            if outcome == StepOutcome::Returned {
+                return Ok(ExecutionReport {
+                    instructions: executed,
+                    returned: true,
+                    limit_reached: false,
+                });
+            }
+        }
+
+        Ok(ExecutionReport {
+            instructions: executed,
+            returned: false,
+            limit_reached: true,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemoryPermission;
+
+    fn setup(code: &[u32]) -> (CpuState, GuestMemory) {
+        let mut cpu = CpuState::new();
+        let mut memory =
+            GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
+
+        let bytes: Vec<u8> = code
+            .iter()
+            .flat_map(|instruction| instruction.to_le_bytes())
+            .collect();
+
+        memory.write(0x1000, &bytes).unwrap();
+        cpu.set_pc(0x1000);
+
+        (cpu, memory)
+    }
+
+    #[test]
+    fn executes_nop() {
+        let (mut cpu, mut memory) = setup(&[0xD503_201F]);
+
+        let result = ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(result, StepOutcome::Executed);
+        assert_eq!(cpu.pc, 0x1004);
+    }
+
+    #[test]
+    fn executes_movz_and_add() {
+        let (mut cpu, mut memory) = setup(&[0xD280_0540, 0x9100_2001]);
+        let engine = ExecutionEngine::new();
+
+        engine.step(&mut cpu, &mut memory).unwrap();
+        engine.step(&mut cpu, &mut memory).unwrap();
+
+        assert_eq!(cpu.x[0], 42);
+        assert_eq!(cpu.x[1], 50);
+        assert_eq!(cpu.pc, 0x1008);
+    }
+
+    #[test]
+    fn executes_store_and_load_64_bit() {
+        let (mut cpu, mut memory) = setup(&[
+            0xF900_0420,
+            0xF940_0422,
+        ]);
+
+        cpu.x[0] = 0x1234_5678_9ABC_DEF0;
+        cpu.x[1] = 0x1100;
+
+        let engine = ExecutionEngine::new();
+
+        engine.step(&mut cpu, &mut memory).unwrap();
+        engine.step(&mut cpu, &mut memory).unwrap();
+
+        assert_eq!(cpu.x[2], 0x1234_5678_9ABC_DEF0);
+    }
+
+    #[test]
+    fn executes_store_and_load_32_bit() {
+        let (mut cpu, mut memory) = setup(&[
+            0xB900_0420,
+            0xB940_0422,
+        ]);
+
+        cpu.x[0] = 0x1234_5678;
+        cpu.x[1] = 0x1100;
+
+        let engine = ExecutionEngine::new();
+
+        engine.step(&mut cpu, &mut memory).unwrap();
+        engine.step(&mut cpu, &mut memory).unwrap();
+
+        assert_eq!(cpu.x[2], 0x1234_5678);
+    }
+
+    #[test]
+    fn executes_cbz() {
+        let (mut cpu, mut memory) =
+            setup(&[0xB400_0040, 0xD503_201F, 0xD503_201F]);
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.pc, 0x1008);
+    }
+
+    #[test]
+    fn executes_cbnz() {
+        let (mut cpu, mut memory) =
+            setup(&[0xB500_0040, 0xD503_201F, 0xD503_201F]);
+
+        cpu.x[0] = 1;
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.pc, 0x1008);
+    }
+
+    #[test]
+    fn executes_conditional_branch() {
+        let (mut cpu, mut memory) =
+            setup(&[0x5400_0040, 0xD503_201F, 0xD503_201F]);
+
+        cpu.nzcv = 0b0100;
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.pc, 0x1008);
+    }
+
+    #[test]
+    fn executes_adds_and_updates_zero_flag() {
+        let (mut cpu, mut memory) = setup(&[0xB100_0400]);
+
+        cpu.x[0] = u64::MAX;
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.x[0], 0);
+        assert_ne!(cpu.nzcv & 0b0100, 0);
+    }
+
+    #[test]
+    fn executes_branch() {
+        let (mut cpu, mut memory) =
+            setup(&[0x1400_0002, 0xD503_201F, 0xD503_201F]);
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.pc, 0x1008);
+    }
+
+    #[test]
+    fn executes_branch_with_link() {
+        let (mut cpu, mut memory) =
+            setup(&[0x9400_0002, 0xD503_201F, 0xD503_201F]);
+
+        ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(cpu.pc, 0x1008);
+        assert_eq!(cpu.x[30], 0x1004);
+    }
+
+    #[test]
+    fn executes_return() {
+        let (mut cpu, mut memory) = setup(&[0xD65F_03C0]);
+
+        cpu.x[30] = 0x2000;
+
+        let result = ExecutionEngine::new()
+            .step(&mut cpu, &mut memory)
+            .unwrap();
+
+        assert_eq!(result, StepOutcome::Returned);
+        assert_eq!(cpu.pc, 0x2000);
+    }
+
+    #[test]
+    fn stops_at_instruction_limit() {
+        let (mut cpu, mut memory) =
+            setup(&[0xD503_201F, 0xD503_201F]);
+
+        let report = ExecutionEngine::new()
+            .run(&mut cpu, &mut memory, 2)
+            .unwrap();
+
+        assert_eq!(report.instructions, 2);
+        assert!(report.limit_reached);
+        assert!(!report.returned);
+    }
+
+    #[test]
+    fn rejects_unsupported_instruction() {
+        let (mut cpu, mut memory) = setup(&[0x0000_0000]);
+
+        assert!(matches!(
+            ExecutionEngine::new().step(&mut cpu, &mut memory),
+            Err(ExecutionError::UnsupportedInstruction(_))
+        ));
+    }
+}
+ cpu.pc = next_pc;
             }
 
             return Ok(StepOutcome::Executed);
