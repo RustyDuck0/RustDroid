@@ -28,11 +28,7 @@ impl CpuState {
         self.x.get(index).copied()
     }
 
-    pub fn write_register(
-        &mut self,
-        index: usize,
-        value: u64,
-    ) -> bool {
+    pub fn write_register(&mut self, index: usize, value: u64) -> bool {
         if let Some(register) = self.x.get_mut(index) {
             *register = value;
             true
