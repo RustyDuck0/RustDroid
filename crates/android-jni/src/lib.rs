@@ -4,8 +4,7 @@ use jni::JNIEnv;
 use std::fs;
 
 fn read_cpu_features() -> String {
-    let cpuinfo = fs::read_to_string("/proc/cpuinfo")
-        .unwrap_or_default();
+    let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
 
     for line in cpuinfo.lines() {
         if line.starts_with("Features") {
