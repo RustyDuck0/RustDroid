@@ -1,6 +1,4 @@
-use crate::{
-    CpuState, ExecutionEngine, ExecutionError, ExecutionReport, GuestMemory, StepOutcome,
-};
+use crate::{CpuState, ExecutionEngine, ExecutionError, ExecutionReport, GuestMemory, StepOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeState {
@@ -91,10 +89,7 @@ impl Runtime {
             .map_err(RuntimeError::Execution)
     }
 
-    pub fn run(
-        &mut self,
-        max_instructions: usize,
-    ) -> Result<ExecutionReport, RuntimeError> {
+    pub fn run(&mut self, max_instructions: usize) -> Result<ExecutionReport, RuntimeError> {
         if self.state != RuntimeState::Running {
             return Err(RuntimeError::InvalidTransition);
         }
