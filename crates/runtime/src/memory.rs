@@ -19,11 +19,7 @@ pub struct GuestMemory {
 }
 
 impl GuestMemory {
-    pub fn new(
-        base: u64,
-        size: usize,
-        permission: MemoryPermission,
-    ) -> Result<Self, MemoryError> {
+    pub fn new(base: u64, size: usize, permission: MemoryPermission) -> Result<Self, MemoryError> {
         if size == 0 {
             return Err(MemoryError::EmptyRegion);
         }
