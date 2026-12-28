@@ -1,4 +1,6 @@
-use crate::{CpuState, ExecutionEngine, ExecutionError, ExecutionReport, GuestMemory, StepOutcome};
+use crate::{
+    CpuState, ExecutionEngine, ExecutionError, ExecutionReport, GuestMemory, StepOutcome,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeState {
@@ -109,8 +111,7 @@ mod tests {
     use crate::MemoryPermission;
 
     fn create_runtime() -> Runtime {
-        let memory =
-            GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
+        let memory = GuestMemory::new(0x1000, 4096, MemoryPermission::ReadWrite).unwrap();
 
         Runtime::new(memory)
     }
