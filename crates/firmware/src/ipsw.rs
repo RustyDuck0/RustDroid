@@ -1,7 +1,6 @@
-
 use plist::Value;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Cursor, Read};
 use std::path::Path;
 use thiserror::Error;
 use zip::ZipArchive;
@@ -10,16 +9,12 @@ use zip::ZipArchive;
 pub enum IpswError {
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
-
     #[error("ZIP archive error: {0}")]
     Zip(#[from] zip::result::ZipError),
-
     #[error("Invalid plist: {0}")]
     Plist(#[from] plist::Error),
-
     #[error("BuildManifest.plist not found")]
     ManifestNotFound,
-
     #[error("Invalid manifest structure: {0}")]
     InvalidManifest(String),
 }
@@ -47,11 +42,11 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
     let mut contents = Vec::new();
     manifest.read_to_end(&mut contents)?;
 
-    let plist = Value::from_reader(contents.as_slice())?;
+    let plist = Value::from_reader(Cursor::new(contents))?;
 
-    let root = plist.as_dictionary().ok_or_else(|| {
-        IpswError::InvalidManifest("Root is not a dictionary".into())
-    })?;
+    let root = plist
+        .as_dictionary()
+        .ok_or_else(|| IpswError::InvalidManifest("Root is not a dictionary".into()))?;
 
     let product_version = get_string(root, "ProductVersion")?;
     let build_version = get_string(root, "ProductBuildVersion")?;
@@ -59,9 +54,7 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
     let identities = root
         .get("BuildIdentities")
         .and_then(Value::as_array)
-        .ok_or_else(|| {
-            IpswError::InvalidManifest("BuildIdentities missing".into())
-        })?;
+        .ok_or_else(|| IpswError::InvalidManifest("BuildIdentities missing".into()))?;
 
     let mut product_types = Vec::new();
     let mut device_classes = Vec::new();
@@ -79,10 +72,7 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
             collect_string(info, "DeviceClass", &mut device_classes);
         }
 
-        if let Some(manifest) = identity
-            .get("Manifest")
-            .and_then(Value::as_dictionary)
-        {
+        if let Some(manifest) = identity.get("Manifest").and_then(Value::as_dictionary) {
             component_count += manifest.len();
         }
 
@@ -107,24 +97,15 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
     })
 }
 
-fn get_string(
-    dictionary: &plist::Dictionary,
-    key: &str,
-) -> Result<String, IpswError> {
+fn get_string(dictionary: &plist::Dictionary, key: &str) -> Result<String, IpswError> {
     dictionary
         .get(key)
         .and_then(Value::as_string)
         .map(str::to_owned)
-        .ok_or_else(|| {
-            IpswError::InvalidManifest(format!("{key} missing or invalid"))
-        })
+        .ok_or_else(|| IpswError::InvalidManifest(format!("{key} missing or invalid")))
 }
 
-fn collect_string(
-    dictionary: &plist::Dictionary,
-    key: &str,
-    output: &mut Vec<String>,
-) {
+fn collect_string(dictionary: &plist::Dictionary, key: &str, output: &mut Vec<String>) {
     if let Some(value) = dictionary.get(key).and_then(Value::as_string) {
         let value = value.to_string();
 
