@@ -8,6 +8,15 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
+
+    private external fun nativeStatus(): String
+
+    companion object {
+        init {
+            System.loadLibrary("rustdroid_android")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -32,10 +41,13 @@ class MainActivity : Activity() {
         }
 
         val status = TextView(this).apply {
-            text = "APP STATUS\nAndroid shell initialized\n\nDEVICE ABI\n" +
+            text = "APP STATUS\nAndroid shell initialized\n\n" +
+                "DEVICE ABI\n" +
                 android.os.Build.SUPPORTED_ABIS.joinToString() +
-                "\n\nRUNTIME STATUS\nNot initialized\n\n" +
-                "This build is a development shell. It does not boot iOS yet."
+                "\n\nRUST JNI STATUS\n" +
+                nativeStatus() +
+                "\n\nThis build does not boot iOS yet."
+
             textSize = 16f
             setTextColor(0xFFE5EAF4.toInt())
             setLineSpacing(8f, 1f)
