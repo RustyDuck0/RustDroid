@@ -28,7 +28,11 @@ pub enum IpswError {
 pub struct FirmwareInfo {
     pub product_version: String,
     pub build_version: String,
-    pub device_identifiers: Vec<String>,
+    pub product_types: Vec<String>,
+    pub device_classes: Vec<String>,
+    pub chip_ids: Vec<String>,
+    pub board_ids: Vec<String>,
+    pub identity_count: usize,
     pub component_count: usize,
 }
 
@@ -45,11 +49,9 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
 
     let plist = Value::from_reader(contents.as_slice())?;
 
-    let root = plist
-        .as_dictionary()
-        .ok_or_else(|| IpswError::InvalidManifest(
-            "Root is not a dictionary".into()
-        ))?;
+    let root = plist.as_dictionary().ok_or_else(|| {
+        IpswError::InvalidManifest("Root is not a dictionary".into())
+    })?;
 
     let product_version = get_string(root, "ProductVersion")?;
     let build_version = get_string(root, "ProductBuildVersion")?;
@@ -57,11 +59,14 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
     let identities = root
         .get("BuildIdentities")
         .and_then(Value::as_array)
-        .ok_or_else(|| IpswError::InvalidManifest(
-            "BuildIdentities missing".into()
-        ))?;
+        .ok_or_else(|| {
+            IpswError::InvalidManifest("BuildIdentities missing".into())
+        })?;
 
-    let mut device_identifiers = Vec::new();
+    let mut product_types = Vec::new();
+    let mut device_classes = Vec::new();
+    let mut chip_ids = Vec::new();
+    let mut board_ids = Vec::new();
     let mut component_count = 0;
 
     for identity in identities {
@@ -70,16 +75,8 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
         };
 
         if let Some(info) = identity.get("Info").and_then(Value::as_dictionary) {
-            if let Some(device) = info
-                .get("DeviceClass")
-                .and_then(Value::as_string)
-            {
-                let device = device.to_string();
-
-                if !device_identifiers.contains(&device) {
-                    device_identifiers.push(device);
-                }
-            }
+            collect_string(info, "ProductType", &mut product_types);
+            collect_string(info, "DeviceClass", &mut device_classes);
         }
 
         if let Some(manifest) = identity
@@ -88,12 +85,24 @@ pub fn inspect_ipsw<P: AsRef<Path>>(path: P) -> Result<FirmwareInfo, IpswError> 
         {
             component_count += manifest.len();
         }
+
+        if let Some(ap) = identity.get("ApChipID") {
+            collect_value(ap, &mut chip_ids);
+        }
+
+        if let Some(ap) = identity.get("ApBoardID") {
+            collect_value(ap, &mut board_ids);
+        }
     }
 
     Ok(FirmwareInfo {
         product_version,
         build_version,
-        device_identifiers,
+        product_types,
+        device_classes,
+        chip_ids,
+        board_ids,
+        identity_count: identities.len(),
         component_count,
     })
 }
@@ -107,8 +116,32 @@ fn get_string(
         .and_then(Value::as_string)
         .map(str::to_owned)
         .ok_or_else(|| {
-            IpswError::InvalidManifest(
-                format!("{key} missing or invalid")
-            )
+            IpswError::InvalidManifest(format!("{key} missing or invalid"))
         })
+}
+
+fn collect_string(
+    dictionary: &plist::Dictionary,
+    key: &str,
+    output: &mut Vec<String>,
+) {
+    if let Some(value) = dictionary.get(key).and_then(Value::as_string) {
+        let value = value.to_string();
+
+        if !output.contains(&value) {
+            output.push(value);
+        }
+    }
+}
+
+fn collect_value(value: &Value, output: &mut Vec<String>) {
+    let text = match value {
+        Value::String(value) => value.clone(),
+        Value::Integer(value) => value.to_string(),
+        _ => return,
+    };
+
+    if !output.contains(&text) {
+        output.push(text);
+    }
 }
