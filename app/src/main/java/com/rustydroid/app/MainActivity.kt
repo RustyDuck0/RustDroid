@@ -2,6 +2,7 @@ package com.rustydroid.app
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,14 +10,13 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
-import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -25,6 +25,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PICK_IPSW = 1001
+        private const val RESERVED_STORAGE = 64L * 1024L * 1024L
 
         init {
             System.loadLibrary("rustdroid_android")
@@ -43,21 +44,18 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF10131A.toInt())
         }
 
-        val title = TextView(this).apply {
+        content.addView(TextView(this).apply {
             text = "RustDroid"
             textSize = 30f
             setTextColor(0xFFFFFFFF.toInt())
-        }
+        })
 
-        val subtitle = TextView(this).apply {
+        content.addView(TextView(this).apply {
             text = "ARM64 iOS Compatibility Project"
             textSize = 14f
             setTextColor(0xFF9EABC2.toInt())
             setPadding(0, 6, 0, 22)
-        }
-
-        content.addView(title)
-        content.addView(subtitle)
+        })
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -66,7 +64,6 @@ class MainActivity : Activity() {
         navigation.addView(navButton("Device", ::showDevice))
         navigation.addView(navButton("Firmware", ::showFirmware))
         navigation.addView(navButton("Storage", ::showStorage))
-
         content.addView(navigation)
 
         page = LinearLayout(this).apply {
@@ -138,7 +135,7 @@ class MainActivity : Activity() {
             "SUPPORTED ABI\n${Build.SUPPORTED_ABIS.joinToString()}\n\n" +
             "TOTAL RAM\n${formatBytes(memoryInfo.totalMem)}\n\n" +
             "AVAILABLE RAM\n${formatBytes(memoryInfo.availMem)}\n\n" +
-            "RUST NATIVE STATUS\n${nativeStatus()}"
+            "RUSTDROID NATIVE DIAGNOSTICS\n${nativeStatus()}"
         )
     }
 
@@ -148,7 +145,8 @@ class MainActivity : Activity() {
 
         body(
             "Pilih file IPSW untuk membaca informasi firmware.\n\n" +
-            "Pemeriksaan dilakukan oleh library Rust melalui JNI."
+            "File akan diperiksa menggunakan library Rust melalui JNI.\n\n" +
+            "Format yang diterima: .ipsw"
         )
 
         actionButton("Select IPSW File") {
@@ -169,16 +167,75 @@ class MainActivity : Activity() {
         val available = stats.availableBytes
         val used = total - available
 
+        val appFilesSize = directorySize(filesDir)
+        val appCacheSize = directorySize(cacheDir)
+
         body(
             "DEVICE STORAGE\n\n" +
             "Total: ${formatBytes(total)}\n\n" +
             "Used: ${formatBytes(used)}\n\n" +
             "Available: ${formatBytes(available)}\n\n" +
             "APP STORAGE\n\n" +
-            "Files: ${filesDir.absolutePath}\n\n" +
-            "Cache: ${cacheDir.absolutePath}\n\n" +
-            "Firmware temporary files are stored in app cache."
+            "App files: ${formatBytes(appFilesSize)}\n\n" +
+            "App cache: ${formatBytes(appCacheSize)}\n\n" +
+            "Files path:\n${filesDir.absolutePath}\n\n" +
+            "Cache path:\n${cacheDir.absolutePath}\n\n" +
+            "Temporary firmware files are stored in app cache."
         )
+
+        actionButton("Clear App Cache") {
+            AlertDialog.Builder(this)
+                .setTitle("Clear App Cache?")
+                .setMessage(
+                    "Temporary files in RustDroid cache will be deleted. " +
+                    "Your original firmware files will not be affected."
+                )
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ ->
+                    clearAppCache()
+                }
+                .show()
+        }
+
+        actionButton("Refresh Storage") {
+            showStorage()
+        }
+    }
+
+    private fun directorySize(directory: File): Long {
+        if (!directory.exists()) return 0L
+
+        return directory.walkTopDown()
+            .filter { it.isFile }
+            .sumOf { it.length() }
+    }
+
+    private fun clearAppCache() {
+        val files = cacheDir.listFiles()
+        var deleted = 0
+
+        files?.forEach { file ->
+            if (deleteRecursively(file)) {
+                deleted++
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Cache Cleanup")
+            .setMessage("Cleanup completed. Items deleted: $deleted")
+            .setPositiveButton("OK") { _, _ ->
+                showStorage()
+            }
+            .show()
+    }
+
+    private fun deleteRecursively(file: File): Boolean {
+        if (file.isDirectory) {
+            file.listFiles()?.forEach { child ->
+                deleteRecursively(child)
+            }
+        }
+        return file.delete()
     }
 
     @Deprecated("Legacy document picker callback")
@@ -198,7 +255,7 @@ class MainActivity : Activity() {
     private fun inspectSelectedIpsw(uri: Uri) {
         page.removeAllViews()
         heading("Firmware Manager")
-        body("Preparing firmware inspection...")
+        body("Checking selected firmware file...")
 
         Thread {
             var temporaryFile: File? = null
@@ -209,35 +266,66 @@ class MainActivity : Activity() {
 
                 contentResolver.query(
                     uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    arrayOf(
+                        OpenableColumns.DISPLAY_NAME,
+                        OpenableColumns.SIZE
+                    ),
                     null,
                     null,
                     null
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
-                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        val nameIndex =
+                            cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex =
+                            cursor.getColumnIndex(OpenableColumns.SIZE)
 
                         if (nameIndex >= 0) {
                             fileName = cursor.getString(nameIndex) ?: fileName
                         }
+
                         if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
                             fileSize = cursor.getLong(sizeIndex)
                         }
                     }
                 }
 
-                val available = StatFs(cacheDir.absolutePath).availableBytes
+                if (!fileName.lowercase(Locale.ROOT).endsWith(".ipsw")) {
+                    throw IllegalArgumentException(
+                        "Invalid firmware file. Please select an .ipsw file."
+                    )
+                }
 
-                if (fileSize != null && fileSize!! > available) {
-                    throw IllegalStateException("Not enough free storage for temporary inspection.")
+                val available = StatFs(cacheDir.absolutePath).availableBytes
+                val safeAvailable = (available - RESERVED_STORAGE).coerceAtLeast(0L)
+
+                if (fileSize != null && fileSize!! > safeAvailable) {
+                    throw IllegalStateException(
+                        "Not enough free storage for firmware inspection."
+                    )
                 }
 
                 temporaryFile = File(cacheDir, "rustdroid-inspection.ipsw")
 
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(temporaryFile).use { output ->
-                        input.copyTo(output)
+                        val buffer = ByteArray(1024 * 1024)
+                        var copied = 0L
+
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+
+                            copied += count
+
+                            if (copied > safeAvailable) {
+                                throw IllegalStateException(
+                                    "Firmware exceeds available temporary storage."
+                                )
+                            }
+
+                            output.write(buffer, 0, count)
+                        }
                     }
                 } ?: throw IllegalStateException("Cannot open selected file.")
 
@@ -246,11 +334,13 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     page.removeAllViews()
                     heading("Firmware Inspection")
+
                     body(
                         "FILE\n$fileName\n\n" +
                         "FILE SIZE\n${fileSize?.let { formatBytes(it) } ?: "Unknown"}\n\n" +
                         "INSPECTION RESULT\n$result"
                     )
+
                     actionButton("Back to Firmware Manager", ::showFirmware)
                 }
 
@@ -279,6 +369,6 @@ class MainActivity : Activity() {
             index++
         } while (value >= 1024 && index < units.lastIndex)
 
-        return String.format("%.2f %s", value, units[index])
+        return String.format(Locale.US, "%.2f %s", value, units[index])
     }
 }
